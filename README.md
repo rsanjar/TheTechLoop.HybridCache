@@ -2,7 +2,7 @@
 
 Enterprise-grade distributed Redis caching library for .NET microservices with production-ready features for high-performance, scalable applications.
 
-[![.NET](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com/)
+[![.NET](https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4)](https://dotnet.microsoft.com/)
 [![Redis](https://img.shields.io/badge/Redis-7.0+-DC382D)](https://redis.io/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -25,7 +25,7 @@ Enterprise-grade distributed Redis caching library for .NET microservices with p
 - **Cache Tagging** — Group and invalidate related cache entries with Redis Sets, including MediatR tag invalidation
 - **Cache Warming** — Pre-load reference data on startup for zero cold-start latency
 - **Compression** — Automatic GZip compression for large payloads (60-80% memory savings)
-- **Sliding Expiration** — Auto-extend cache lifetime on each access (perfect for sessions)
+- **Sliding Expiration** — Extend in-memory entry lifetime on access; Redis entries use a fixed TTL
 - **Redis Streams** — Guaranteed cache invalidation delivery across microservices (no message loss)
 
 ### Invalidation & Coherence
@@ -61,13 +61,22 @@ Or via project reference:
 ```
 
 **Requirements:**
-- .NET 10 or higher
+- .NET 10 or .NET 11
 - Redis 6.0+ (7.0+ recommended for Streams) — *not required when `UseMemoryOnly: true`*
-- StackExchange.Redis 2.11+
+- StackExchange.Redis 3.1.31 or later
 
 ---
 
 ## 🚀 Quick Start
+
+### Build and test
+
+Install the .NET 11 SDK and both the .NET 10 and .NET 11 runtimes. From the repository root, run the test project for each target framework.
+
+```powershell
+dotnet test --project src/TheTechLoop.HybridCache.Tests/TheTechLoop.HybridCache.Tests.csproj -c Release -f net10.0
+dotnet test --project src/TheTechLoop.HybridCache.Tests/TheTechLoop.HybridCache.Tests.csproj -c Release -f net11.0
+```
 
 ### 1. Register Services
 
@@ -165,7 +174,7 @@ For a different format, register a thread-safe singleton `ICacheSerializer` befo
 
 Without configuration, existing JSON bytes and public constructor signatures remain compatible. The static `CacheSerializer` helper and `CacheJsonOptions.Default` remain independent legacy utilities; changing them is not how DI cache services are configured. Existing constructor overloads use defaults; new overloads accept an explicit serializer.
 
-Changing converters can change stored bytes. Use a new cache namespace/version when adopting a new representation; do not flush unrelated caches. This capability is source-only until the next NuGet release. Package versions have not been bumped or published by this change.
+Changing converters can change stored bytes. Use a new cache namespace/version when adopting a new representation; do not flush unrelated caches. Service providers can select their own converter configuration without sharing serializer settings.
 
 ## 📋 Usage Scenarios
 
@@ -389,6 +398,8 @@ public record UpdateUserProfileCommand(Guid UserId) : IRequest<bool>, ICacheTagI
 
 MediatR tag names are scoped with `ServiceName:CacheVersion`. A tag such as `"User:42"` is stored and invalidated as `"company-svc:v1:User:42"`, so tag fanout is per service unless multiple services intentionally share the same service/version scope.
 
+With Redis Pub/Sub and multi-level caching, the publishing process can remove the Redis tag index before other processes look up its keys. Those processes can retain their in-memory copies until they expire. Use exact-key invalidation when all instances must evict an in-memory entry while connected to Pub/Sub.
+
 **Use Cases:**
 - User logout (invalidate all user sessions + preferences + permissions)
 - Role change (invalidate user permissions + menu access)
@@ -522,13 +533,13 @@ GET /api/cache/stats
 
 ### Sliding Expiration for Sessions
 
-Auto-extend cache lifetime on each access:
+Sliding expiration extends the lifetime of an in-memory entry on each access. The Redis entry keeps its original TTL, including when multi-level caching is enabled.
 
 ```csharp
 var options = CacheEntryOptions.Sliding(TimeSpan.FromMinutes(30));
 await _cache.SetAsync(sessionKey, sessionData, options);
 
-// Each access extends the TTL by 30 minutes
+// Each in-memory hit renews the idle timeout
 await _cache.GetAsync<SessionData>(sessionKey);
 ```
 
@@ -909,7 +920,7 @@ For questions or issues:
 - **MediatR tag-aware caching** — Add `ITaggedCacheable` to associate cached query responses with scoped tags during read-through caching.
 - **MediatR tag invalidation** — Add `ICacheTagInvalidatable` so commands can invalidate related cache entries by tag after successful execution.
 - **Read-through `CacheEntryOptions`** — New `ICacheServiceWithEntryOptions.GetOrCreateAsync(...)` overload supports tags and advanced entry options without changing existing `ICacheService` calls.
-- **Cross-service tag invalidation** — Pub/Sub and Redis Streams now publish/consume tag invalidation messages and remove matching entries from L1, L2, and tag metadata.
+- **Cross-service tag invalidation** — Pub/Sub and Redis Streams now publish and consume tag invalidation messages. See the tag invalidation section for the Pub/Sub limit with in-memory entries.
 - **Multi-level tag registration** — `MultiLevelCacheService` now records tag metadata when entries are populated or set with `CacheEntryOptions`.
 - **L1 absolute entry options** — `MultiLevelCacheService` now honors `CacheEntryOptions.Absolute(...)` for L1 entries instead of using only `MemoryCache.DefaultExpirationSeconds`.
 - **Tag metadata cleanup** — Exact key removal cleans tag indexes, and direct tag removal handles Redis `InstanceName` prefixes correctly.
@@ -939,6 +950,7 @@ For questions or issues:
 
 ---
 
-**Version:** 1.5.0
-**Status:** Production-Ready ✅
+**Published packages:** 1.5.3
+
+**.NET 11 candidate:** 1.6.0-net11.1 (local)
 

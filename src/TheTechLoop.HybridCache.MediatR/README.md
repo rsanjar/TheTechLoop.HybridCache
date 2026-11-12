@@ -314,7 +314,7 @@ app.Run();
 
 ## Requirements
 
-- .NET 10 or higher
+- .NET 10 or .NET 11
 - [TheTechLoop.HybridCache](https://www.nuget.org/packages/TheTechLoop.HybridCache) 1.5.0+ (core cache library)
 - [MediatR](https://www.nuget.org/packages/MediatR) 12.x
 
